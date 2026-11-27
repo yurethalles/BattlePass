@@ -1,0 +1,8 @@
+{
+  "seasonId": "exemplo-interno",
+  "name": "Exemplo de testes da biblioteca isolada",
+  "levels": [
+    { "level": 1, "requiredXp": 100, "free": [{ "prefab": "Coins", "amount": 50 }], "vip": [{ "prefab": "Ruby", "amount": 2 }] },
+    { "level": 2, "requiredXp": 250, "free": [{ "prefab": "Coins", "amount": 100 }], "vip": [{ "prefab": "Amber", "amount": 5 }] }
+  ]
+}
