@@ -10,7 +10,7 @@ namespace DornBattlePass
 {
     public sealed partial class Plugin
     {
-        private MailClaimJournal MailJournal { get { return new MailClaimJournal(Path.Combine(Paths.ConfigPath, "DornBattlePass", "resgates")); } }
+        private MailClaimJournal MailJournal { get { return new MailClaimJournal(Path.Combine(Paths.ConfigPath, "DornBattlePass", "resgates"), Tr); } }
         private string MailIdentity(bool vip, int level, int index)
         { return (vip ? "vip" : "free") + ":" + level + ":" + index; }
         private string ClientClaimKey(bool vip, int level, int index)
@@ -51,7 +51,7 @@ namespace DornBattlePass
         }
         private void SendClaimSummary(long sender, int sent, int pending)
         {
-            ZRoutedRpc.instance.InvokeRoutedRPC(sender, "DornBP_MailResult", "Correios: " + sent + " enviado(s); " + pending + " pendente(s). Se necessario, contate um administrador.");
+            ZRoutedRpc.instance.InvokeRoutedRPC(sender, "DornBP_MailResult", Tr("Mailbox: ", "Correios: ") + sent + Tr(" sent; ", " enviado(s); ") + pending + Tr(" pending. Contact an administrator if needed.", " pendente(s). Se necessario, contate um administrador."));
             OnMailStateRequest(sender);
         }
         private void ProcessMailClaim(long sender, int levelNumber, bool vip, long xp, ref int sent, ref int pending)
@@ -75,7 +75,7 @@ namespace DornBattlePass
                     OnClaimAudit(sender, levelNumber, vip, i);
                     sent++;
                 }
-                catch (Exception e) { pending++; Logger.LogError("Entrega de correio pendente para " + id + ": " + e.GetType().Name); }
+                catch (Exception e) { pending++; Logger.LogError(Tr("Mail delivery pending for ", "Entrega de correio pendente para ") + id + ": " + e.GetType().Name); }
             }
         }
         private void RequestAllMailClaims()
@@ -89,8 +89,10 @@ namespace DornBattlePass
         private void SendRewardMail(string steamId, Reward reward, int level, bool vip)
         {
             var sender = string.IsNullOrWhiteSpace(mailSender.Value) ? "Battle Pass" : mailSender.Value.Trim();
-            var subject = string.IsNullOrWhiteSpace(mailSubject.Value) ? "Recompensa do passe" : mailSubject.Value.Trim();
-            var message = "Recompensa do n\u00edvel " + level + " da trilha " + (vip ? "VIP" : "gratuita");
+            var subject = string.IsNullOrWhiteSpace(mailSubject.Value) ? Tr("Battle Pass reward", "Recompensa do passe") : mailSubject.Value.Trim();
+            var template = string.IsNullOrWhiteSpace(mailMessage.Value) || mailMessage.Value == MailTemplate.DefaultEnglish
+                ? Tr(MailTemplate.DefaultEnglish, MailTemplate.DefaultPortuguese) : mailMessage.Value;
+            var message = MailTemplate.Format(template, level, vip ? "VIP" : Tr("free", "gratuita"));
             var itemType = Type.GetType("Marketplace.Modules.MainMarketplace.Marketplace_DataTypes+ClientMarketSendData, kg.Marketplace", true);
             var mailType = Type.GetType("Marketplace.Modules.CMS.CentralizedMailSystem_Server, kg.Marketplace", true);
             var item = Activator.CreateInstance(itemType);
@@ -109,7 +111,7 @@ namespace DornBattlePass
             var attachments = Array.CreateInstance(itemType, 1); attachments.SetValue(item, 0);
             var empty = Array.CreateInstance(itemType, 0);
             var method = mailType.GetMethod("AddMail", new[] { typeof(string), typeof(string), typeof(string), typeof(string), attachments.GetType(), empty.GetType(), typeof(int) });
-            if (method == null) throw new MissingMethodException("API de correio do Marketplace indisponivel.");
+            if (method == null) throw new MissingMethodException(Tr("Marketplace mail API unavailable.", "API de correio do Marketplace indisponivel."));
             method.Invoke(null, new object[] { sender, subject, message, steamId, attachments, empty, mailExpiryMinutes.Value });
         }
         private void OnMailStateRequest(long sender)
@@ -132,7 +134,7 @@ namespace DornBattlePass
                 }
                 ZRoutedRpc.instance.InvokeRoutedRPC(sender, "DornBP_MailState", JsonConvert.SerializeObject(new { blocked, pending }));
             }
-            catch (Exception e) { Logger.LogError("Falha ao consultar resgates: " + e.Message); }
+            catch (Exception e) { Logger.LogError(Tr("Failed to retrieve claims: ", "Falha ao consultar resgates: ") + e.Message); }
         }
         private HashSet<string> mailBlocked = new HashSet<string>();
         private HashSet<string> mailPending = new HashSet<string>();
@@ -153,7 +155,7 @@ namespace DornBattlePass
         {
             if (ZNet.instance == null || ZNet.instance.GetServerPeer() == null || sender != ZNet.instance.GetServerPeer().m_uid || raw == null || raw.Length > 1048576) return;
             try { var state = JsonConvert.DeserializeObject<MailState>(raw); if (state == null || state.blocked == null || state.pending == null) return; var changed = !mailStateReady || !mailBlocked.SetEquals(state.blocked) || !mailPending.SetEquals(state.pending); mailBlocked = state.blocked; mailPending = state.pending; mailStateReady = true; if (changed) { renderedState = null; nextBadgeUpdate = 0; } }
-            catch (Exception e) { Logger.LogWarning("Estado do correio invalido: " + e.Message); }
+            catch (Exception e) { Logger.LogWarning(Tr("Invalid mailbox state: ", "Estado do correio invalido: ") + e.Message); }
         }
         private void OnMailResult(long sender, string message)
         {
@@ -174,13 +176,13 @@ namespace DornBattlePass
             if (count < 5 || !int.TryParse(args.Args[count - 3], out level) || level < 1 ||
                 !int.TryParse(args.Args[count - 1], out index) || index < 1 ||
                 (!string.Equals(args.Args[count - 2], "free", StringComparison.OrdinalIgnoreCase) && !string.Equals(args.Args[count - 2], "vip", StringComparison.OrdinalIgnoreCase)))
-            { args.Context.AddString("Uso: bpunlock <nome conectado ou SteamID64> <nivel> <free|vip> <numero do item>"); return; }
+            { args.Context.AddString(Tr("Usage: bpunlock <online character name or SteamID64> <level> <free|vip> <item number>", "Uso: bpunlock <nome conectado ou SteamID64> <nivel> <free|vip> <numero do item>")); return; }
             var target = string.Join(" ", args.Args, 1, count - 4).Trim().Trim('"');
-            if (string.IsNullOrWhiteSpace(target) || target.Length > 128) { args.Context.AddString("Personagem ou SteamID invalido."); return; }
+            if (string.IsNullOrWhiteSpace(target) || target.Length > 128) { args.Context.AddString(Tr("Invalid character name or SteamID.", "Personagem ou SteamID invalido.")); return; }
             var request = JsonConvert.SerializeObject(new UnlockRequest { target = target, level = level, track = args.Args[count - 2].ToLowerInvariant(), item = index });
-            if (ZNet.instance == null || ZRoutedRpc.instance == null) { args.Context.AddString("Servidor indisponivel."); return; }
+            if (ZNet.instance == null || ZRoutedRpc.instance == null) { args.Context.AddString(Tr("Server unavailable.", "Servidor indisponivel.")); return; }
             if (ZNet.instance.IsServer()) { args.Context.AddString(UnlockPending(request)); return; }
-            if (!Sync.InitialSyncDone || !Sync.IsAdmin || Sync.IsSourceOfTruth) { args.Context.AddString("Apenas administradores."); return; }
+            if (!Sync.InitialSyncDone || !Sync.IsAdmin || Sync.IsSourceOfTruth) { args.Context.AddString(Tr("Administrators only.", "Apenas administradores.")); return; }
             var server = ZNet.instance.GetServerPeer(); if (server != null) ZRoutedRpc.instance.InvokeRoutedRPC(server.m_uid, "DornBP_Unlock", request);
         }
         private void OnUnlockRequest(long sender, string request)
@@ -194,12 +196,12 @@ namespace DornBattlePass
         {
             try
             {
-                if (pass == null || string.IsNullOrEmpty(request) || request.Length > 1024) return "Parametros invalidos.";
+                if (pass == null || string.IsNullOrEmpty(request) || request.Length > 1024) return Tr("Invalid parameters.", "Parametros invalidos.");
                 var data = JsonConvert.DeserializeObject<UnlockRequest>(request);
-                if (data == null || string.IsNullOrWhiteSpace(data.target) || data.target.Length > 128 || data.level < 1 || data.item < 1 || (data.track != "free" && data.track != "vip")) return "Parametros invalidos.";
+                if (data == null || string.IsNullOrWhiteSpace(data.target) || data.target.Length > 128 || data.level < 1 || data.item < 1 || (data.track != "free" && data.track != "vip")) return Tr("Invalid parameters.", "Parametros invalidos.");
                 var entry = pass.levels.FirstOrDefault(x => x.level == data.level);
                 var rewards = entry == null ? null : (data.track == "vip" ? entry.vip : entry.free);
-                if (rewards == null || data.item > rewards.Count) return "Item nao encontrado nesse nivel e trilha.";
+                if (rewards == null || data.item > rewards.Count) return Tr("Item not found in that level and track.", "Item nao encontrado nesse nivel e trilha.");
                 string steamId = data.target;
                 ulong numeric;
                 if (steamId.Length != 17 || !ulong.TryParse(steamId, out numeric))
@@ -208,16 +210,16 @@ namespace DornBattlePass
                     foreach (var peer in ZNet.instance.GetPeers())
                     {
                         if (peer == null || !string.Equals(peer.m_playerName, data.target, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (match != null) return "Mais de um personagem conectado tem esse nome; use o SteamID64.";
+                        if (match != null) return Tr("Multiple online characters have this name; use the SteamID64.", "Mais de um personagem conectado tem esse nome; use o SteamID64.");
                         match = peer;
                     }
-                    if (match == null) return "Personagem nao encontrado entre os conectados; para jogador offline use o SteamID64.";
-                    if (!SteamIdFor(match, out steamId)) return "Nao foi possivel identificar o SteamID do personagem.";
+                    if (match == null) return Tr("Character not found online; use the SteamID64 for offline players.", "Personagem nao encontrado entre os conectados; para jogador offline use o SteamID64.");
+                    if (!SteamIdFor(match, out steamId)) return Tr("Could not identify the character SteamID.", "Nao foi possivel identificar o SteamID do personagem.");
                 }
                 var success = MailJournal.ReleasePending(steamId, MailIdentity(data.track == "vip", data.level, data.item - 1));
-                return success ? "Pendencia liberada para " + data.target + ". O jogador pode tentar novamente." : "Pendencia nao encontrada; itens enviados nao podem ser liberados por este comando.";
+                return success ? Tr("Pending claim unlocked for ", "Pendencia liberada para ") + data.target + Tr(". The player can try again.", ". O jogador pode tentar novamente.") : Tr("Pending claim not found; completed deliveries cannot be unlocked with this command.", "Pendencia nao encontrada; itens enviados nao podem ser liberados por este comando.");
             }
-            catch (Exception e) { return "Falha ao liberar pendencia: " + e.Message; }
+            catch (Exception e) { return Tr("Failed to unlock pending claim: ", "Falha ao liberar pendencia: ") + e.Message; }
         }
 
     }

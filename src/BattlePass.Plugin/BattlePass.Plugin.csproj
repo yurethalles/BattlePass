@@ -16,8 +16,11 @@
   <ItemGroup>
     <EmbeddedResource Include="assets\battlepass-icon.png"><LogicalName>BattlePass.Icon.png</LogicalName></EmbeddedResource>
     <Compile Include="Plugin.cs" />
+    <Compile Include="Translations.cs" />
+    <Compile Include="LanguageSelector.cs" />
     <Compile Include="MailClaimJournal.cs" />
     <Compile Include="MailClaims.cs" />
+    <Compile Include="MailTemplate.cs" />
     <Compile Include="AdminCommands.cs" />
     <Compile Include="VipClaims.cs" />
     <Compile Include="ClaimAudit.cs" />

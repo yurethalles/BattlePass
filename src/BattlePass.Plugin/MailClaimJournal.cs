@@ -10,19 +10,25 @@ namespace DornBattlePass
     public sealed class MailClaimJournal
     {
         private readonly string root;
-        public MailClaimJournal(string root) { this.root = root ?? throw new ArgumentNullException(nameof(root)); }
+        private readonly Func<string, string, string> translate;
+        public MailClaimJournal(string root) : this(root, (english, portuguese) => english) { }
+        public MailClaimJournal(string root, Func<string, string, string> translate)
+        {
+            this.root = root ?? throw new ArgumentNullException(nameof(root));
+            this.translate = translate ?? ((english, portuguese) => english);
+        }
 
         private string DirectoryFor(string steamId)
         {
             ulong value;
             if (steamId == null || steamId.Length != 17 || !ulong.TryParse(steamId, out value) || value < 76561197960265728UL)
-                throw new ArgumentException("SteamID64 invalido", nameof(steamId));
+                throw new ArgumentException(translate("Invalid SteamID64", "SteamID64 inválido"), nameof(steamId));
             return Path.Combine(root, steamId);
         }
 
         private string PathFor(string steamId, string identity)
         {
-            if (string.IsNullOrWhiteSpace(identity) || identity.Length > 2048) throw new ArgumentException("Identidade invalida", nameof(identity));
+            if (string.IsNullOrWhiteSpace(identity) || identity.Length > 2048) throw new ArgumentException(translate("Invalid identity", "Identidade inválida"), nameof(identity));
             using (var hash = SHA256.Create())
             {
                 var bytes = hash.ComputeHash(Encoding.UTF8.GetBytes(identity));

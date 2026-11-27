@@ -152,6 +152,7 @@ namespace DornBattlePass
         private TMP_Text nativeText;
         private Button nativeButton;
         private string renderedState;
+        private string passUiLanguage;
         private float nextUiRefresh;
         private float openedAt;
         private CanvasGroup passFade;
@@ -268,9 +269,18 @@ namespace DornBattlePass
 
         private bool CreatePassUi()
         {
-            if (passCanvas != null) return true;
+            var currentLanguage = CurrentLanguage();
+            if (passCanvas != null && string.Equals(passUiLanguage, currentLanguage, StringComparison.OrdinalIgnoreCase)) return true;
+            if (passCanvas != null)
+            {
+                passCanvas.SetActive(false);
+                Destroy(passCanvas);
+                passCanvas = null;
+                claimAllButton = null;
+                availableGlows.Clear();
+            }
             var inventory = InventoryGui.instance;
-            if (inventory == null) { Logger.LogWarning("Abra o passe depois de entrar no mundo."); return false; }
+            if (inventory == null) { Logger.LogWarning(Tr("Open the pass after joining a world.", "Abra o passe depois de entrar no mundo.")); return false; }
             nativeText = inventory.GetComponentsInChildren<TMP_Text>(true).FirstOrDefault(t => t.font != null);
             nativeButton = inventory.m_takeAllButton;
             var images = inventory.GetComponentsInChildren<Image>(true);
@@ -294,9 +304,9 @@ namespace DornBattlePass
                 ? Image.Type.Sliced : Image.Type.Simple;
             slotSprite = null;
             if (nativeText == null || nativeButton == null)
-            { Logger.LogWarning("Recursos nativos do invent?rio ainda indispon?veis; tente abrir o passe novamente."); return false; }
-            if (wood == null) Logger.LogWarning("Fundo de madeira nativo n?o identificado; usando fundo escuro de reserva.");
-            else Logger.LogInfo("Interface do passe usando fundo nativo: " + wood.sprite.name + " / " + wood.name);
+            { Logger.LogWarning(Tr("Inventory interface is not ready; try opening the pass again.", "Recursos nativos do inventário ainda indisponíveis; tente abrir o passe novamente.")); return false; }
+            if (wood == null) Logger.LogWarning(Tr("Native wood background not found; using dark fallback.", "Fundo de madeira nativo não identificado; usando fundo escuro de reserva."));
+            else Logger.LogInfo(Tr("Battle Pass native background: ", "Interface do passe usando fundo nativo: ") + wood.sprite.name + " / " + wood.name);
             passCanvas = new GameObject("DornBattlePassUI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = passCanvas.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -316,12 +326,12 @@ namespace DornBattlePass
             panelImage.raycastTarget = true;
             passFade = passPanel.gameObject.AddComponent<CanvasGroup>();
             passSubtitle = UiText("BATTLE PASS", passPanel, 140, 18, 900, 30, 19, Gold);
-            passTitle = UiText("Passe de recompensas", passPanel, 140, 50, 900, 48, 32, Gold);
-            UiButton("Fechar", passPanel, 1010, 30, 130, () => SetPassVisible(false));
+            passTitle = UiText(Tr("Battle Pass", "Passe de recompensas"), passPanel, 140, 50, 900, 48, 32, Gold);
+            UiButton(Tr("Close", "Fechar"), passPanel, 1010, 30, 130, () => SetPassVisible(false));
             progressText = UiText("", passPanel, 32, 104, 1100, 32, 18, Parchment);
             UiImage(UiRect("ProgressBackground", passPanel, 32, 144, 1100, 8), null, new Color(0.08f, 0.055f, 0.025f));
             progressFill = UiImage(UiRect("Progress", passPanel, 32, 144, 0, 8), null, Gold);
-            UiText("GRATUITO", passPanel, 24, 200, 130, 48, 20, Parchment);
+            UiText(Tr("FREE", "GRATUITO"), passPanel, 24, 200, 130, 48, 20, Parchment);
             UiText("VIP", passPanel, 24, 428, 130, 48, 24, Gold);
 
             var scrollRoot = UiRect("RewardsScroll", passPanel, 164, 175, 972, 444);
@@ -337,9 +347,10 @@ namespace DornBattlePass
             // Native button visuals for horizontal navigation, including mouse-only use.
             UiButton("◀", passPanel, 164, 635, 66, () => trackScroll.Snap(-1));
             UiButton("▶", passPanel, 1070, 635, 66, () => trackScroll.Snap(1));
-            claimAllButton = UiButton("Resgatar todos", passPanel, 480, 635, 220, RequestAllMailClaims);
-            UiText("Arraste ou use o scroll do mouse para explorar os níveis • Esc fecha", passPanel, 245, 684, 810, 30, 15, Parchment);
+            claimAllButton = UiButton(Tr("Claim all", "Resgatar todos"), passPanel, 480, 635, 220, RequestAllMailClaims);
+            UiText(Tr("Drag or scroll to browse levels \u2022 Esc closes", "Arraste ou use o scroll do mouse para explorar os n\u00edveis \u2022 Esc fecha"), passPanel, 245, 684, 810, 30, 15, Parchment);
             passCanvas.SetActive(false);
+            passUiLanguage = currentLanguage;
             return true;
         }
 
@@ -367,12 +378,12 @@ namespace DornBattlePass
                 var image = shortcut.gameObject.AddComponent<Image>();
                 using (var source = typeof(Plugin).Assembly.GetManifestResourceStream("BattlePass.Icon.png"))
                 {
-                    if (source == null) { Logger.LogError("Icone do passe nao encontrado."); Destroy(floatingCanvas); floatingCanvas = null; return; }
+                    if (source == null) { Logger.LogError(Tr("Battle Pass icon not found.", "Icone do passe nao encontrado.")); Destroy(floatingCanvas); floatingCanvas = null; return; }
                     using (var bytes = new System.IO.MemoryStream())
                     {
                         source.CopyTo(bytes);
                         shortcutTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                        if (!(bool)Type.GetType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule").GetMethod("LoadImage", new[] { typeof(Texture2D), typeof(byte[]), typeof(bool) }).Invoke(null, new object[] { shortcutTexture, bytes.ToArray(), false })) { Logger.LogError("Falha ao carregar icone do passe."); Destroy(floatingCanvas); floatingCanvas = null; Destroy(shortcutTexture); shortcutTexture = null; return; }
+                        if (!(bool)Type.GetType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule").GetMethod("LoadImage", new[] { typeof(Texture2D), typeof(byte[]), typeof(bool) }).Invoke(null, new object[] { shortcutTexture, bytes.ToArray(), false })) { Logger.LogError(Tr("Failed to load Battle Pass icon.", "Falha ao carregar icone do passe.")); Destroy(floatingCanvas); floatingCanvas = null; Destroy(shortcutTexture); shortcutTexture = null; return; }
                     }
                 }
                 shortcutSprite = Sprite.Create(shortcutTexture, new Rect(0, 0, shortcutTexture.width, shortcutTexture.height), new Vector2(0.5f, 0.5f));
@@ -385,9 +396,12 @@ namespace DornBattlePass
                 var rect = (RectTransform)floatingButton.transform;
                 rect.anchorMin = rect.anchorMax = new Vector2(0f, 0f);
                 rect.pivot = new Vector2(0.5f, 0.5f);
-                shortcutX = Config.Bind("Atalho", "Distancia esquerda", 48f, "Distancia do centro do icone ate a borda esquerda; alterada ao arrastar.");
-                shortcutY = Config.Bind("Atalho", "Distancia inferior", 215f, "Distancia do centro do icone ate a borda inferior; alterada ao arrastar.");
-                shortcutMoved = Config.Bind("Atalho", "Posicao personalizada", false, "Ativado automaticamente quando o icone e arrastado.");
+                var oldX = legacyConfig.Bind("Atalho", "Distancia esquerda", 48f, "").Value;
+                var oldY = legacyConfig.Bind("Atalho", "Distancia inferior", 215f, "").Value;
+                var oldMoved = legacyConfig.Bind("Atalho", "Posicao personalizada", false, "").Value;
+                shortcutX = Config.Bind("Shortcut", "Distance from left", oldX, "Horizontal position of the pass icon.");
+                shortcutY = Config.Bind("Shortcut", "Distance from bottom", oldY, "Vertical position of the pass icon.");
+                shortcutMoved = Config.Bind("Shortcut", "Custom position", oldMoved, "Set automatically when the icon is dragged.");
                 rect.anchoredPosition = new Vector2(shortcutX.Value, shortcutY.Value);
                 rect.sizeDelta = new Vector2(40, 40);
                 var drag = floatingButton.gameObject.AddComponent<PassShortcutDrag>();
@@ -433,7 +447,7 @@ namespace DornBattlePass
         private void CreateNotificationBadge(RectTransform shortcut)
         {
             nativeText = InventoryGui.instance.GetComponentsInChildren<TMP_Text>(true).FirstOrDefault(t => t.font != null);
-            if (nativeText == null) { Logger.LogWarning("Fonte do contador de recompensas indisponível."); return; }
+            if (nativeText == null) { Logger.LogWarning(Tr("Reward counter font unavailable.", "Fonte do contador de recompensas indispon\u00edvel.")); return; }
             const int size = 32;
             badgeTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
             for (var y = 0; y < size; y++) for (var x = 0; x < size; x++)
@@ -462,7 +476,7 @@ namespace DornBattlePass
             try
             {
                 var claims = mailBlocked;
-                if (claims == null) throw new InvalidOperationException("Registro de resgates inválido.");
+                if (claims == null) throw new InvalidOperationException(Tr("Invalid reward claim data.", "Registro de resgates inv\u00e1lido."));
                 var xp = CurrentXp(Player.m_localPlayer);
                 var count = 0;
                 foreach (var level in pass.levels)
@@ -482,7 +496,7 @@ namespace DornBattlePass
             catch (Exception e)
             {
                 notificationBadge.SetActive(false);
-                if (!badgeErrorLogged) { Logger.LogWarning("Não foi possível calcular as recompensas pendentes: " + e.Message); badgeErrorLogged = true; }
+                if (!badgeErrorLogged) { Logger.LogWarning(Tr("Could not calculate pending rewards: ", "N\u00e3o foi poss\u00edvel calcular as recompensas pendentes: ") + e.Message); badgeErrorLogged = true; }
             }
         }
 
@@ -520,26 +534,27 @@ namespace DornBattlePass
                 var state = ConfigData.Value + "|" + xp + "|" + raw;
                 if (state == renderedState) return;
                 var claims = raw == null ? new HashSet<string>() : JsonConvert.DeserializeObject<HashSet<string>>(raw);
-                if (claims == null) throw new InvalidOperationException("Registro de resgates inválido.");
+                if (claims == null) throw new InvalidOperationException(Tr("Invalid reward claim data.", "Registro de resgates inv\u00e1lido."));
                 RebuildTracks(xp, claims);
                 renderedState = state;
             }
-            catch (Exception e) { progressText.text = "Não foi possível ler o progresso."; Logger.LogWarning(e.Message); }
+            catch (Exception e) { progressText.text = Tr("Could not load progress.", "N\u00e3o foi poss\u00edvel ler o progresso."); Logger.LogWarning(e.Message); }
         }
 
         private void RebuildTracks(long xp, HashSet<string> claims)
         {
             foreach (Transform child in trackContent) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             availableGlows.Clear();
-            passTitle.text = pass == null ? "Aguardando configuração do servidor" : pass.name;
+            passTitle.text = pass == null ? Tr("Waiting for server configuration", "Aguardando configuração do servidor") :
+                pass.name == "Battle Pass - Season 1" ? Tr("Battle Pass - Season 1", "Passe de batalha - Temporada 1") : pass.name;
             passSubtitle.text = pass == null || string.IsNullOrWhiteSpace(pass.subtitle) ? "BATTLE PASS" : pass.subtitle;
-            if (pass == null) { progressText.text = "Passe indisponível"; return; }
+            if (pass == null) { progressText.text = Tr("Battle Pass unavailable", "Passe indispon\u00edvel"); return; }
             var unlocked = pass.levels.Count(l => xp >= l.requiredXp);
             var next = pass.levels.FirstOrDefault(l => xp < l.requiredXp);
             long previous = unlocked == 0 ? 0 : pass.levels[unlocked - 1].requiredXp;
             var fraction = next == null ? 1 : Mathf.Clamp01((float)((double)(xp - previous) / (next.requiredXp - previous)));
             progressFill.rectTransform.sizeDelta = new Vector2(1100 * fraction, 8);
-            progressText.text = "NÍVEL " + unlocked + "   •   " + xp.ToString("N0") + " XP   •   " + (next == null ? "Todos os níveis desbloqueados" : (next.requiredXp - xp).ToString("N0") + " XP para o próximo nível");
+            progressText.text = Tr("LEVEL ", "N\u00cdVEL ") + unlocked + "   •   " + xp.ToString("N0") + " XP   •   " + (next == null ? Tr("All levels unlocked", "Todos os n\u00edveis desbloqueados") : (next.requiredXp - xp).ToString("N0") + Tr(" XP to next level", " XP para o pr\u00f3ximo n\u00edvel"));
             trackContent.sizeDelta = new Vector2(Mathf.Max(972, pass.levels.Count * 232), 438);
             trackScroll.Target = Mathf.Clamp(trackScroll.Target, 0, Mathf.Max(0, trackContent.sizeDelta.x - 972));
             for (var i = 0; i < pass.levels.Count; i++)
@@ -559,7 +574,7 @@ namespace DornBattlePass
                 if (!claims.Contains(ClientClaimKey(vip, level.level, i))) complete = false;
             var available = mailStateReady && (!vip || (vipStatusKnown && vipAuthorized)) && !complete && xp >= level.requiredXp && rewards != null && rewards.Count > 0;
             if (available) availableGlows.Add(UiImage(UiRect("RuneGlow", card, 2, 2, 214, 206), null, new Color(1, 0.7f, 0.2f, 0.15f)));
-            UiText("NÍVEL " + level.level, card, 12, 8, 194, 28, 19, Gold);
+            UiText(Tr("LEVEL ", "N\u00cdVEL ") + level.level, card, 12, 8, 194, 28, 19, Gold);
             UiText(level.requiredXp.ToString("N0") + " XP", card, 12, 35, 194, 22, 14, Parchment);
             // Each card has its own vertical reward viewport, so long lists remain reachable.
             var rewardRoot = UiRect("Items", card, 10, 64, 198, 86);
@@ -572,7 +587,7 @@ namespace DornBattlePass
             rewardScroll.viewport = view; rewardScroll.content = content;
             rewardScroll.horizontal = false; rewardScroll.vertical = true; rewardScroll.scrollSensitivity = 22;
             rewardScroll.movementType = ScrollRect.MovementType.Clamped;
-            if (rewards == null || rewards.Count == 0) UiText("Sem recompensa", content, 4, 0, 185, 42, 14, Parchment);
+            if (rewards == null || rewards.Count == 0) UiText(Tr("No reward", "Sem recompensa"), content, 4, 0, 185, 42, 14, Parchment);
             else for (var i = 0; i < Math.Min(rewards.Count, rewards.Count > 2 ? 1 : 2); i++)
             {
                 var reward = rewards[i];
@@ -587,11 +602,11 @@ namespace DornBattlePass
             }
             if (rewards != null && rewards.Count > 2)
             {
-                var more = UiButton("Ver todos (" + rewards.Count + ")", card, 30, 112, 158, () => ShowRewardDetails(level, vip));
+                var more = UiButton(Tr("View all (", "Ver todos (") + rewards.Count + ")", card, 30, 112, 158, () => ShowRewardDetails(level, vip));
                 ((RectTransform)more.transform).sizeDelta = new Vector2(158, 27);
             }
-            if (available) UiButton("Resgatar", card, 14, 163, 190, () => { RequestMailClaim(level, vip); renderedState = null; });
-            else UiText(!mailStateReady ? "Sincronizando..." : complete && Enumerable.Range(0, rewards.Count).Any(i => mailPending.Contains(ClientClaimKey(vip, level.level, i))) ? "Pendente: contate admin" : complete ? "Enviado ao correio" : vip && !vipStatusKnown ? "Verificando VIP..." : vip && !vipAuthorized ? "VIP não autorizado" : xp < level.requiredXp ? "Bloqueado" : "Sem recompensa", card, 12, 162, 194, 38, 16, complete ? Gold : Parchment);
+            if (available) UiButton(Tr("Claim", "Resgatar"), card, 14, 163, 190, () => { RequestMailClaim(level, vip); renderedState = null; });
+            else UiText(!mailStateReady ? Tr("Syncing...", "Sincronizando...") : complete && Enumerable.Range(0, rewards.Count).Any(i => mailPending.Contains(ClientClaimKey(vip, level.level, i))) ? Tr("Pending: contact admin", "Pendente: contate admin") : complete ? Tr("Sent to mailbox", "Enviado ao correio") : vip && !vipStatusKnown ? Tr("Checking VIP...", "Verificando VIP...") : vip && !vipAuthorized ? Tr("VIP access required", "VIP n\u00e3o autorizado") : xp < level.requiredXp ? Tr("Locked", "Bloqueado") : Tr("No reward", "Sem recompensa"), card, 12, 162, 194, 38, 16, complete ? Gold : Parchment);
         }
 
         private void ShowRewardDetails(Level level, bool vip)
@@ -608,8 +623,8 @@ namespace DornBattlePass
             background.type = woodImageType;
             if (woodMaterial != null) background.material = woodMaterial;
             background.raycastTarget = true;
-            UiText("Recompensas - Nível " + level.level + (vip ? " / VIP" : " / Grátis"), panel, 25, 22, 435, 45, 23, Gold);
-            UiButton("Fechar", panel, 480, 25, 115, () => { Destroy(rewardDetails); rewardDetails = null; });
+            UiText(Tr("Rewards - Level ", "Recompensas - N\u00edvel ") + level.level + (vip ? " / VIP" : Tr(" / Free", " / Gr\u00e1tis")), panel, 25, 22, 435, 45, 23, Gold);
+            UiButton(Tr("Close", "Fechar"), panel, 480, 25, 115, () => { Destroy(rewardDetails); rewardDetails = null; });
             var root = UiRect("RewardList", panel, 30, 85, 560, 425);
             var scroll = root.gameObject.AddComponent<ScrollRect>();
             var view = UiRect("Viewport", root, 0, 0, 560, 425);
@@ -633,9 +648,9 @@ namespace DornBattlePass
                     icon.type = Image.Type.Simple; icon.preserveAspect = true;
                 }
                 var name = drop == null || Localization.instance == null ? reward.prefab : Localization.instance.Localize(drop.m_itemData.m_shared.m_name);
-                UiText(reward.amount + " × " + name + (reward.quality > 1 ? "  (qualidade " + reward.quality + ")" : ""), row, 60, 4, 465, 48, 17, Parchment);
+                UiText(reward.amount + " × " + name + (reward.quality > 1 ? Tr("  (quality ", "  (qualidade ") + reward.quality + ")" : ""), row, 60, 4, 465, 48, 17, Parchment);
             }
-            UiText("Use o scroll do mouse para ver todos os itens", panel, 35, 516, 550, 28, 14, Parchment);
+            UiText(Tr("Scroll to see all items", "Use o scroll do mouse para ver todos os itens"), panel, 35, 516, 550, 28, 14, Parchment);
         }
 
         private void DestroyPassUi()

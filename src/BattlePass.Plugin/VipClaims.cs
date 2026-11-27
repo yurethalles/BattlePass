@@ -23,8 +23,8 @@ namespace DornBattlePass
                     {
                         using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
                         using (var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false)))
-                            writer.WriteLine("# Um SteamID64 por linha. Exemplo: 76561198000000000");
-                        Logger.LogInfo("Lista VIP criada em " + path);
+                            writer.WriteLine(Tr("# One SteamID64 per line. Example: 76561198000000000", "# Um SteamID64 por linha. Exemplo: 76561198000000000"));
+                        Logger.LogInfo(Tr("VIP list created at ", "Lista VIP criada em ") + path);
                     }
                     catch (IOException) { if (!File.Exists(path)) throw; }
                 }
@@ -32,7 +32,7 @@ namespace DornBattlePass
             }
             catch (Exception e)
             {
-                Logger.LogError("Nao foi possivel criar a lista VIP: " + e.Message);
+                Logger.LogError(Tr("Could not create VIP list: ", "Nao foi possivel criar a lista VIP: ") + e.Message);
                 vipFileInitialized = true;
             }
         }
@@ -75,7 +75,7 @@ namespace DornBattlePass
                     id >= 76561197960265728UL && File.Exists(path) &&
                     File.ReadLines(path).Any(line => string.Equals(line.Trim(), host, StringComparison.Ordinal));
             }
-            catch (Exception e) { Logger.LogError("Falha ao consultar lista VIP: " + e.Message); return false; }
+            catch (Exception e) { Logger.LogError(Tr("Failed to read VIP list: ", "Falha ao consultar lista VIP: ") + e.Message); return false; }
         }
 
         private void OnVipStatusRequest(long sender)

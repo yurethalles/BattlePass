@@ -59,24 +59,24 @@ namespace DornBattlePass
                     if (!Uri.TryCreate(webhook, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps ||
                         !(string.Equals(uri.Host, "discord.com", StringComparison.OrdinalIgnoreCase) || string.Equals(uri.Host, "discordapp.com", StringComparison.OrdinalIgnoreCase)) ||
                         !uri.AbsolutePath.StartsWith("/api/webhooks/", StringComparison.Ordinal))
-                        WriteAuditFailure("Webhook Discord invalido.");
+                        WriteAuditFailure(Tr("Invalid Discord webhook.", "Webhook Discord invalido."));
                     else
                     {
                         var payload = JsonConvert.SerializeObject(new {
                             allowed_mentions = new { parse = new string[0] },
                             embeds = new[] { new {
-                                title = repeated ? "Resgate repetido" : "Recompensa resgatada",
-                                description = repeated ? "O mesmo item deste n\u00edvel foi resgatado novamente." : "O jogador resgatou uma recompensa do passe.",
+                                title = repeated ? Tr("Repeated claim", "Resgate repetido") : Tr("Reward claimed", "Recompensa resgatada"),
+                                description = repeated ? Tr("The same reward has been claimed again.", "O mesmo item deste nível foi resgatado novamente.") : Tr("The player claimed a Battle Pass reward.", "O jogador resgatou uma recompensa do passe."),
                                 color = repeated ? 15158332 : 3066993,
                                 timestamp = DateTime.UtcNow.ToString("o"),
                                 fields = new[] {
-                                    new { name = "Personagem", value = LimitAuditText(character, 200), inline = false },
+                                    new { name = Tr("Character", "Personagem"), value = LimitAuditText(character, 200), inline = false },
                                     new { name = "SteamID", value = steamId, inline = false },
-                                    new { name = "Trilha", value = track, inline = true },
-                                    new { name = "N\u00edvel", value = level.ToString(), inline = true },
+                                    new { name = Tr("Track", "Trilha"), value = track, inline = true },
+                                    new { name = Tr("Level", "Nível"), value = level.ToString(), inline = true },
                                     new { name = "Item", value = index.ToString(), inline = true },
-                                    new { name = "Recompensa", value = reward.amount + "x " + LimitAuditText(reward.prefab, 200), inline = false },
-                                    new { name = "Repetido", value = repeated ? "Sim" : "N\u00e3o", inline = true }
+                                    new { name = Tr("Reward", "Recompensa"), value = reward.amount + "x " + LimitAuditText(reward.prefab, 200), inline = false },
+                                    new { name = Tr("Repeated", "Repetido"), value = repeated ? Tr("Yes", "Sim") : Tr("No", "Não"), inline = true }
                                 }
                             } }
                         });
@@ -86,7 +86,7 @@ namespace DornBattlePass
             }
             catch (Exception e)
             {
-                try { Directory.CreateDirectory(AuditDirectory); File.AppendAllText(Path.Combine(AuditDirectory, "erros.log"), DateTime.UtcNow.ToString("o") + " Falha ao gravar evento: " + e.GetType().Name + Environment.NewLine); }
+                try { Directory.CreateDirectory(AuditDirectory); File.AppendAllText(Path.Combine(AuditDirectory, "erros.log"), DateTime.UtcNow.ToString("o") + Tr(" Failed to write event: ", " Falha ao gravar evento: ") + e.GetType().Name + Environment.NewLine); }
                 catch { }
             }
         }
@@ -108,7 +108,7 @@ namespace DornBattlePass
                 using (var stream = request.GetRequestStream()) stream.Write(bytes, 0, bytes.Length);
                 using (var response = (HttpWebResponse)request.GetResponse()) { }
             }
-            catch (Exception e) { WriteAuditFailure("Falha ao enviar ao Discord: " + e.GetType().Name); }
+            catch (Exception e) { WriteAuditFailure(Tr("Failed to send to Discord: ", "Falha ao enviar ao Discord: ") + e.GetType().Name); }
         }
 
         private void WriteAuditFailure(string message)

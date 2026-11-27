@@ -1,21 +1,34 @@
 # Dorn Battle Pass
 
-Passe de batalha para servidores Valheim com o Marketplace, com trilhas gratuita e VIP, progresso por XP e recompensas entregues no correio do jogo. O Dorn Battle Pass e o Marketplace devem estar instalados no servidor dedicado e nos clientes.
+A Battle Pass for Valheim dedicated servers using Marketplace, with free and VIP tracks, XP progression, and rewards delivered through the Marketplace mailbox. Install Dorn Battle Pass and Marketplace on the server and every client.
 
-## Como funciona
+## How it works
 
-O jogador recebe XP por recompensas de missão do Marketplace. Ao atingir o XP acumulado de um nível, pode resgatar os itens disponíveis da trilha gratuita e, se tiver acesso, da VIP. O ícone do passe aparece próximo ao quadro de comidas; abra o inventário para liberar o cursor e clique nele. O ícone pode ser arrastado.
+Players earn XP from Marketplace quest rewards or dialogue commands. Reaching a level's cumulative XP unlocks its free rewards and, for authorized players, VIP rewards. Open the inventory to release the cursor, then click the draggable Battle Pass icon near the food display.
 
-A interface mostra o progresso, as duas trilhas e as recompensas de cada nível. Use o carrossel para navegar, **Ver todos** para inspecionar uma lista maior e **Resgatar todos** para enviar ao correio as recompensas disponíveis. Cada item é enviado em um correio separado. O indicador no ícone conta itens disponíveis; itens VIP só são contados para jogadores autorizados.
+The interface shows progress and both reward tracks. Use the carousel to browse levels, **View all** to inspect multiple rewards, and **Claim all** to send all available rewards to the mailbox. Each reward item is sent as a separate mail. The icon badge counts claimable items and excludes VIP rewards for players without VIP access.
 
-## Configuração do passe
+## Language
 
-O servidor cria `BepInEx/config/DornBattlePass/passe.json` quando o arquivo não existe. O exemplo padrão contém **100 níveis**. Os dez primeiros possuem recompensas variadas; do nível 11 ao 100, cada nível exige mais 1.000 XP, com recompensas padrão em moedas nas duas trilhas. Edite os valores para sua economia.
+Clients automatically use the language selected in Valheim: Portuguese and Brazilian Portuguese use the embedded Portuguese translation, and other languages use English. Reopen the pass after changing the game language. Names and text customized by the administrator in configuration files are not translated automatically.
+
+A dedicated server uses English by default. To use Portuguese for server-generated messages, mail and Discord audit cards, configure the following option in `BepInEx/config/Dorn.battlepass.cfg` on the server:
+
+```ini
+[General]
+Language = Portuguese
+```
+
+Use `English` for English server messages. Server-generated command responses use the server's language.
+
+## Pass configuration
+
+The server creates `BepInEx/config/DornBattlePass/passe.json` if it does not exist. The default pass has 100 levels. The first ten have varied rewards; levels 11 through 100 each require 1,000 additional XP and award default coins on both tracks. Adjust these values for your server.
 
 ```json
 {
-  "name": "Passe do Servidor",
-  "subtitle": "TEMPORADA ATUAL",
+  "name": "Server Battle Pass",
+  "subtitle": "CURRENT SEASON",
   "levels": [
     {
       "level": 1,
@@ -27,59 +40,59 @@ O servidor cria `BepInEx/config/DornBattlePass/passe.json` quando o arquivo não
 }
 ```
 
-`level` é o número sequencial; `requiredXp`, o XP total necessário; `prefab`, o identificador do item; `amount`, a quantidade; e `quality`, a qualidade. As listas `free` e `vip` podem conter vários itens. Níveis devem ser sequenciais e o XP exigido deve crescer. Confirme os prefabs de itens de outros mods antes de usá-los.
+`level` is the sequential level number; `requiredXp` is cumulative XP; `prefab` is the item identifier; `amount` is the item count; and `quality` is its quality. Both tracks can contain multiple rewards. Levels must be sequential and XP requirements must increase. Verify prefabs from other mods before using them.
 
-O servidor sincroniza a configuração com os clientes. Um arquivo existente não é substituído automaticamente pelo exemplo atualizado. Não reordene itens de níveis já publicados: o registro de resgate usa a posição do item na lista.
+ServerSync distributes the pass configuration to clients. Existing files are not overwritten automatically. Do not reorder published reward items: claim records identify each item by its position in the track.
 
-## Acesso VIP
+## VIP access
 
-Adicione os SteamID64 autorizados em `BepInEx/config/DornBattlePass/vips.txt` no servidor, um por linha. Linhas iniciadas por `#` são comentários. O servidor consulta a lista para liberar a trilha e verifica novamente o acesso ao receber o pedido de resgate. Esta integração foi feita para Steam; crossplay não é suportado.
+Add authorized SteamID64 values to `BepInEx/config/DornBattlePass/vips.txt` on the server, one per line. Lines beginning with `#` are comments. The server checks the list to enable the VIP track and checks again when a player requests a reward. Steam is supported; crossplay is not.
 
-## XP pelo Marketplace
+## Marketplace XP
 
-Em uma recompensa de missão, use `BattlePass_XP: 100` para conceder 100 XP. O valor pode ser alterado na configuração da missão. O mod também registra o comando de diálogo `BattlePass_XP`, que pode ser usado como `Command: BattlePass_XP, 100` em uma opção de diálogo.
+Use `BattlePass_XP: 100` as a quest reward to grant 100 XP. The amount can be changed in the quest configuration. The mod also registers the dialogue command `BattlePass_XP`, usable as `Command: BattlePass_XP, 100` in a dialogue option.
 
-Um diálogo sem condições pode conceder XP a cada clique. Configure as condições ou o fluxo da missão de acordo com as regras do servidor.
+A dialogue without conditions can grant XP on every click. Set up appropriate conditions or quest flow for your server.
 
-## Comandos administrativos
+## Administrator commands
 
-Use os comandos no console F5 como administrador. Nomes podem conter espaços.
+Use these commands in the F5 console as an administrator. Character names may contain spaces.
 
-### Adicionar XP
+### Add XP
 
 ```text
-bpaddxp 500 Nome do Personagem
+bpaddxp 500 Character Name
 ```
 
-Adiciona 500 XP ao personagem conectado. A quantidade deve ser positiva.
+Adds 500 XP to an online character. The amount must be positive.
 
-### Redefinir o passe
+### Reset the pass
 
 ```text
-bpreset Nome do Personagem
+bpreset Character Name
 ```
 
-Arquiva os registros de resgate da configuração atual no servidor e solicita o reset de XP ao personagem conectado. A aplicação do XP no cliente não é confirmada ao administrador. Itens e correios já entregues não são removidos; depois do reset, as recompensas podem ser obtidas novamente.
+Archives the player's claim records for the current configuration and requests an XP reset for the online character. The server does not confirm that the client applied the XP reset. Previously delivered items and mail are not removed; rewards can be claimed again after a reset.
 
-### Liberar uma entrega pendente
+### Unlock a pending delivery
 
 ```text
-bpunlock Nome do Personagem 2 vip 1
+bpunlock Character Name 2 vip 1
 bpunlock 76561198000000000 2 free 1
 ```
 
-O formato é `bpunlock <nome ou SteamID64> <nível> <free|vip> <número do item>`. O número do item é sua posição na lista da trilha, começando em 1. Para jogador offline ou nomes duplicados, use o SteamID64.
+The format is `bpunlock <online character name or SteamID64> <level> <free|vip> <item number>`. The item number is its position in the track's reward list, starting at 1. Use SteamID64 for offline players or duplicate names.
 
-Se o servidor falhar durante o envio ao Marketplace, o item pode ficar pendente e bloqueado. **Confira primeiro se o correio foi criado**; libere a pendência somente se ele não existir. Liberar um envio que já chegou ao jogador pode permitir uma segunda entrega. O comando não libera itens marcados como concluídos.
+If the server fails during delivery, an item can remain pending and blocked. **Check whether the Marketplace mail was created before unlocking it.** Unlock only if it was not delivered; unlocking an already delivered item can result in a duplicate. The command does not unlock completed deliveries.
 
-## Correio e auditoria
+## Mail and audit
 
-Os registros de resgate ficam em `BepInEx/config/DornBattlePass/resgates/<SteamID64>/` no servidor. Eles identificam trilha, nível e posição do item. Ao começar uma nova temporada com personagens e arquivos novos, os registros também começam vazios.
+Claim records are stored on the server in `BepInEx/config/DornBattlePass/resgates/<SteamID64>/`. They identify the track, level, and item position. Starting a new server with new characters and files also starts with new claim records.
 
-No `BepInEx/config/Dorn.battlepass.cfg` do servidor, a seção `[Correio]` permite ajustar `Remetente`, `Assunto` e `ExpiracaoMinutos`. O padrão de expiração é 43.200 minutos, ou 30 dias. A mensagem é gerada com o nível e a trilha.
+In the server's `BepInEx/config/Dorn.battlepass.cfg`, configure `Sender`, `Subject`, `Message`, and `ExpiryMinutes` under `[Mail]`. Use `{level}` and `{track}` in `Message`; they are replaced with the reward's level and track. The default expiry is 43,200 minutes, or 30 days. A customized message is sent as written, while the default message follows the server language.
 
-Para receber cards no Discord, configure `DiscordWebhook` na seção `[Auditoria]` do mesmo arquivo **no servidor**. Mantenha a URL privada. O histórico local fica em `BepInEx/config/DornBattlePass/auditoria/resgates.jsonl`; falhas de envio ao Discord ficam em `erros.log`. Os cards destacam registros repetidos, mas não comprovam que um item foi salvo no personagem.
+To receive Discord cards, configure `DiscordWebhook` under `[Audit]` **on the server**. The default is empty, which disables Discord delivery until you enter your own webhook URL. Keep the URL private. Local history is stored in `BepInEx/config/DornBattlePass/auditoria/resgates.jsonl`; Discord delivery errors go to `erros.log` in the same directory. Repeated claims are highlighted, but audit cards do not prove that an item was saved to the character.
 
-## Limitações
+## Limitations
 
-O XP fica no personagem e é informado pelo cliente ao solicitar resgates; o servidor não valida sua origem. O ServerCharacters pode guardar o perfil no servidor, mas a entrega do correio e o registro do passe não formam uma transação única. Uma falha pode exigir análise administrativa. Faça backup e teste a integração em servidor dedicado antes de utilizá-la com jogadores.
+XP is stored on the character and reported by the client when claiming rewards; the server does not validate its origin. ServerCharacters can store the profile on the server, but Marketplace mail and Battle Pass claim records are not a single transaction. A failure can require administrator review. Back up data and test the integration on a dedicated server before using it with players.
