@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace DornBattlePass
 {
-    [BepInPlugin("Dorn.battlepass", "Dorn Battle Pass", "0.4.1")]
+    [BepInPlugin("Dorn.battlepass", "Dorn Battle Pass", "1.0.0")]
     [BepInDependency("MarketplaceAndServerNPCs", BepInDependency.DependencyFlags.HardDependency)]
     public sealed partial class Plugin : BaseUnityPlugin
     {
@@ -18,7 +18,7 @@ namespace DornBattlePass
         private const string ResetApplyRpc = "DornBattlePass_ResetApply";
         private const string ResetStatusRpc = "DornBattlePass_ResetStatus";
         private static readonly ConfigSync Sync = new ConfigSync("Dorn.battlepass")
-        { DisplayName = "Dorn Battle Pass", CurrentVersion = "0.4.1", MinimumRequiredVersion = "0.4.1", ModRequired = true };
+        { DisplayName = "Dorn Battle Pass", CurrentVersion = "1.0.0", MinimumRequiredVersion = "1.0.0", ModRequired = true };
         private static readonly CustomSyncedValue<string> ConfigData = new CustomSyncedValue<string>(Sync, "pass-config");
         private ConfigEntry<string> mailSender;
         private ConfigEntry<string> mailSubject;
