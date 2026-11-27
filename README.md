@@ -2,6 +2,8 @@
 
 A Battle Pass for Valheim dedicated servers using Marketplace, with free and VIP tracks, XP progression, and rewards delivered through the Marketplace mailbox. Install Dorn Battle Pass and Marketplace on the server and every client.
 
+The Battle Pass shortcut is hidden when hosting or playing a local world; it is available when connected to a server.
+
 ## How it works
 
 Players earn XP from Marketplace quest rewards or dialogue commands. Reaching a level's cumulative XP unlocks its free rewards and, for authorized players, VIP rewards. Open the inventory to release the cursor, then click the draggable Battle Pass icon near the food display.

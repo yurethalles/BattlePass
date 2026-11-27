@@ -56,6 +56,7 @@ namespace DornBattlePass
 
     public sealed class CarouselScroll : ScrollRect
     {
+        public const float CardStep = 220f;
         public float Target;
         public bool Dragging;
         public override void OnBeginDrag(PointerEventData eventData) { Dragging = true; base.OnBeginDrag(eventData); }
@@ -71,7 +72,7 @@ namespace DornBattlePass
             StopMovement();
             var max = Mathf.Max(0, content.rect.width - viewport.rect.width);
             var current = direction == 0 ? -content.anchoredPosition.x : Target;
-            Target = Mathf.Clamp(Mathf.Round(current / 232f) * 232f + direction * 232f, 0, max);
+            Target = Mathf.Clamp(Mathf.Round(current / CardStep) * CardStep + direction * CardStep, 0, max);
         }
         protected override void LateUpdate()
         {
@@ -130,7 +131,7 @@ namespace DornBattlePass
         private static bool PassOpen;
         private static int passClosedFrame = -1;
         private GameObject passCanvas, floatingCanvas, rewardDetails;
-        private Button floatingButton, claimAllButton;
+        private Button floatingButton, claimAllButton, previousLevelsButton, nextLevelsButton;
         private float claimAllCooldown;
         private Texture2D shortcutTexture;
         private Sprite shortcutSprite, badgeSprite;
@@ -146,6 +147,8 @@ namespace DornBattlePass
         private Image progressFill;
         private CarouselScroll trackScroll;
         private Sprite woodSprite, slotSprite;
+        private Sprite cardSprite;
+        private Texture2D cardTexture;
         private Color woodColor;
         private Material woodMaterial;
         private Image.Type woodImageType;
@@ -155,6 +158,8 @@ namespace DornBattlePass
         private string passUiLanguage;
         private float nextUiRefresh;
         private float openedAt;
+        private float nextCanvasOrderCheck;
+        private bool centerCurrentLevelOnOpen;
         private CanvasGroup passFade;
         private CursorLockMode previousCursorLock;
         private bool previousCursorVisible;
@@ -165,6 +170,7 @@ namespace DornBattlePass
         private void SetPassVisible(bool visible)
         {
             if (visible == showWindow) return;
+            if (visible && (ZNet.instance == null || ZNet.instance.IsServer())) return;
             if (visible && !CreatePassUi()) return;
             // The inventory can have its own canvas and input handlers above other UI.
             // Close it before presenting the pass so the overlay receives clicks.
@@ -180,12 +186,34 @@ namespace DornBattlePass
             if (!visible && rewardDetails != null) { Destroy(rewardDetails); rewardDetails = null; }
             if (passCanvas != null) passCanvas.SetActive(visible);
             if (floatingButton != null) floatingButton.gameObject.SetActive(!visible);
-            if (visible) { openedAt = Time.unscaledTime; passFade.alpha = 0; renderedState = null; FreeCursor(); }
+            if (visible) { openedAt = Time.unscaledTime; passFade.alpha = 0; renderedState = null; centerCurrentLevelOnOpen = true; nextUiRefresh = 0; RaisePassCanvas(); FreeCursor(); }
             else { Cursor.lockState = previousCursorLock; Cursor.visible = previousCursorVisible; }
         }
 
         private static void FreeCursor() { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
-        private void LateUpdate() { if (PassOpen) FreeCursor(); }
+        private void LateUpdate()
+        {
+            if (!PassOpen) return;
+            FreeCursor();
+            if (Time.unscaledTime >= nextCanvasOrderCheck) RaisePassCanvas();
+        }
+
+        private void RaisePassCanvas()
+        {
+            nextCanvasOrderCheck = Time.unscaledTime + 0.5f;
+            if (passCanvas == null) return;
+            var pass = passCanvas.GetComponent<Canvas>();
+            if (pass == null) return;
+            int highest = 1099;
+            foreach (var other in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                if (other == null || !other.isActiveAndEnabled || other.renderMode != RenderMode.ScreenSpaceOverlay ||
+                    other.transform == passCanvas.transform || other.transform.IsChildOf(passCanvas.transform)) continue;
+                if (other.sortingOrder > highest) highest = other.sortingOrder;
+            }
+            pass.sortingOrder = highest < short.MaxValue ? highest + 1 : short.MaxValue;
+            pass.transform.SetAsLastSibling();
+        }
 
         // Let Valheim resume its own cursor handling immediately after closing.
         [HarmonyPatch(typeof(GameCamera), "UpdateMouseCapture")]
@@ -229,6 +257,26 @@ namespace DornBattlePass
             image.color = color;
             image.raycastTarget = false;
             return image;
+        }
+
+        private Sprite CardSprite()
+        {
+            if (cardSprite != null) return cardSprite;
+            const int size = 32;
+            const float radius = 7f;
+            cardTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            cardTexture.name = "BattlePassRoundedCard";
+            for (var y = 0; y < size; y++)
+            for (var x = 0; x < size; x++)
+            {
+                var dx = Mathf.Max(radius - (x + 0.5f), 0, (x + 0.5f) - (size - radius));
+                var dy = Mathf.Max(radius - (y + 0.5f), 0, (y + 0.5f) - (size - radius));
+                var alpha = Mathf.Clamp01(radius + 0.5f - Mathf.Sqrt(dx * dx + dy * dy));
+                cardTexture.SetPixel(x, y, new Color(1, 1, 1, alpha));
+            }
+            cardTexture.Apply();
+            cardSprite = Sprite.Create(cardTexture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(8, 8, 8, 8));
+            return cardSprite;
         }
 
         private TMP_Text UiText(string value, Transform parent, float x, float y, float width, float height, int size, Color color)
@@ -328,36 +376,50 @@ namespace DornBattlePass
             passSubtitle = UiText("BATTLE PASS", passPanel, 140, 18, 900, 30, 19, Gold);
             passTitle = UiText(Tr("Battle Pass", "Passe de recompensas"), passPanel, 140, 50, 900, 48, 32, Gold);
             UiButton(Tr("Close", "Fechar"), passPanel, 1010, 30, 130, () => SetPassVisible(false));
-            progressText = UiText("", passPanel, 32, 104, 1100, 32, 18, Parchment);
-            UiImage(UiRect("ProgressBackground", passPanel, 32, 144, 1100, 8), null, new Color(0.08f, 0.055f, 0.025f));
-            progressFill = UiImage(UiRect("Progress", passPanel, 32, 144, 0, 8), null, Gold);
-            UiText(Tr("FREE", "GRATUITO"), passPanel, 24, 200, 130, 48, 20, Parchment);
-            UiText("VIP", passPanel, 24, 428, 130, 48, 24, Gold);
+            progressText = UiText("", passPanel, 40, 104, 1100, 32, 18, Parchment);
+            UiImage(UiRect("ProgressBackground", passPanel, 40, 138, 1100, 8), null, new Color(0.08f, 0.055f, 0.025f));
+            progressFill = UiImage(UiRect("Progress", passPanel, 40, 138, 0, 8), null, Gold);
+            DrawTrackHeading(Tr("FREE", "GRATUITO"), 159, false);
+            DrawTrackHeading("VIP", 396, true);
 
-            var scrollRoot = UiRect("RewardsScroll", passPanel, 164, 175, 972, 444);
+            var scrollRoot = UiRect("RewardsScroll", passPanel, 41, 186, 1098, 447);
             trackScroll = scrollRoot.gameObject.AddComponent<CarouselScroll>();
-            var viewport = UiRect("Viewport", scrollRoot, 0, 0, 972, 444);
+            var viewport = UiRect("Viewport", scrollRoot, 0, 0, 1098, 447);
             UiImage(viewport, null, Color.clear).raycastTarget = true;
             viewport.gameObject.AddComponent<RectMask2D>();
-            trackContent = UiRect("Levels", viewport, 0, 0, 972, 438);
+            trackContent = UiRect("Levels", viewport, 0, 0, 1098, 447);
             trackScroll.viewport = viewport; trackScroll.content = trackContent;
             trackScroll.horizontal = true; trackScroll.vertical = false;
             trackScroll.movementType = ScrollRect.MovementType.Clamped;
             trackScroll.scrollSensitivity = 38;
             // Native button visuals for horizontal navigation, including mouse-only use.
-            UiButton("◀", passPanel, 164, 635, 66, () => trackScroll.Snap(-1));
-            UiButton("▶", passPanel, 1070, 635, 66, () => trackScroll.Snap(1));
-            claimAllButton = UiButton(Tr("Claim all", "Resgatar todos"), passPanel, 480, 635, 220, RequestAllMailClaims);
-            UiText(Tr("Drag or scroll to browse levels \u2022 Esc closes", "Arraste ou use o scroll do mouse para explorar os n\u00edveis \u2022 Esc fecha"), passPanel, 245, 684, 810, 30, 15, Parchment);
+            previousLevelsButton = UiButton("◀", passPanel, 40, 645, 66, () => trackScroll.Snap(-1));
+            nextLevelsButton = UiButton("▶", passPanel, 1074, 645, 66, () => trackScroll.Snap(1));
+            previousLevelsButton.gameObject.AddComponent<CanvasGroup>();
+            nextLevelsButton.gameObject.AddComponent<CanvasGroup>();
+            claimAllButton = UiButton(Tr("Claim all", "Resgatar todos"), passPanel, 480, 645, 220, RequestAllMailClaims);
+            UiText(Tr("Drag or scroll to browse levels \u2022 Esc closes", "Arraste ou use o scroll do mouse para explorar os n\u00edveis \u2022 Esc fecha"), passPanel, 185, 684, 810, 30, 15, Parchment);
             passCanvas.SetActive(false);
             passUiLanguage = currentLanguage;
             return true;
         }
 
+        private void DrawTrackHeading(string label, float y, bool vip)
+        {
+            var frame = CardSprite();
+            var accent = vip ? new Color(0.80f, 0.51f, 0.16f, 0.9f) : new Color(0.68f, 0.58f, 0.43f, 0.8f);
+            UiImage(UiRect("TrackHeadingLineLeft", passPanel, 41, y + 12, 400, 2), null, accent);
+            UiImage(UiRect("TrackHeadingLineRight", passPanel, 739, y + 12, 400, 2), null, accent);
+            UiImage(UiRect("TrackHeadingFrame", passPanel, 441, y, 298, 25), frame, accent);
+            UiImage(UiRect("TrackHeadingInset", passPanel, 443, y + 2, 294, 21), frame, vip ? new Color(0.20f, 0.105f, 0.035f, 0.98f) : new Color(0.16f, 0.12f, 0.085f, 0.98f));
+            UiText(label, passPanel, 443, y - 1, 294, 27, 20, vip ? Gold : Parchment);
+        }
+
         private void UpdateFloatingButton()
         {
-            if (Player.m_localPlayer == null)
+            if (Player.m_localPlayer == null || ZNet.instance == null || ZNet.instance.IsServer())
             {
+                if (showWindow) SetPassVisible(false);
                 if (floatingCanvas != null) floatingCanvas.SetActive(false);
                 return;
             }
@@ -505,6 +567,7 @@ namespace DornBattlePass
             if (!showWindow) return;
             if (Player.m_localPlayer == null || passCanvas == null) { SetPassVisible(false); return; }
             FreeCursor();
+            UpdateCarouselButtons();
             if (claimAllButton != null)
             {
                 try
@@ -541,6 +604,22 @@ namespace DornBattlePass
             catch (Exception e) { progressText.text = Tr("Could not load progress.", "N\u00e3o foi poss\u00edvel ler o progresso."); Logger.LogWarning(e.Message); }
         }
 
+        private void UpdateCarouselButtons()
+        {
+            if (trackScroll == null || trackContent == null || trackScroll.viewport == null || previousLevelsButton == null || nextLevelsButton == null) return;
+            var max = Mathf.Max(0, trackContent.rect.width - trackScroll.viewport.rect.width);
+            var position = trackScroll.Dragging ? Mathf.Clamp(-trackContent.anchoredPosition.x, 0, max) : Mathf.Clamp(trackScroll.Target, 0, max);
+            SetCarouselButtonState(previousLevelsButton, position > 0.5f);
+            SetCarouselButtonState(nextLevelsButton, position < max - 0.5f);
+        }
+
+        private static void SetCarouselButtonState(Button button, bool enabled)
+        {
+            button.interactable = enabled;
+            var group = button.GetComponent<CanvasGroup>();
+            if (group != null) group.alpha = enabled ? 1f : 0.35f;
+        }
+
         private void RebuildTracks(long xp, HashSet<string> claims)
         {
             foreach (Transform child in trackContent) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
@@ -555,25 +634,37 @@ namespace DornBattlePass
             var fraction = next == null ? 1 : Mathf.Clamp01((float)((double)(xp - previous) / (next.requiredXp - previous)));
             progressFill.rectTransform.sizeDelta = new Vector2(1100 * fraction, 8);
             progressText.text = Tr("LEVEL ", "N\u00cdVEL ") + unlocked + "   •   " + xp.ToString("N0") + " XP   •   " + (next == null ? Tr("All levels unlocked", "Todos os n\u00edveis desbloqueados") : (next.requiredXp - xp).ToString("N0") + Tr(" XP to next level", " XP para o pr\u00f3ximo n\u00edvel"));
-            trackContent.sizeDelta = new Vector2(Mathf.Max(972, pass.levels.Count * 232), 438);
-            trackScroll.Target = Mathf.Clamp(trackScroll.Target, 0, Mathf.Max(0, trackContent.sizeDelta.x - 972));
+            trackContent.sizeDelta = new Vector2(Mathf.Max(1098, pass.levels.Count * CarouselScroll.CardStep - 2), 447);
+            var maxScroll = Mathf.Max(0, trackContent.sizeDelta.x - 1098);
+            if (centerCurrentLevelOnOpen && pass.levels.Count > 0)
+            {
+                var currentLevelIndex = Mathf.Max(0, unlocked - 1);
+                trackScroll.Target = Mathf.Clamp((currentLevelIndex - 2) * CarouselScroll.CardStep, 0, maxScroll);
+                trackScroll.StopMovement();
+                trackContent.anchoredPosition = new Vector2(-trackScroll.Target, trackContent.anchoredPosition.y);
+                centerCurrentLevelOnOpen = false;
+            }
+            else trackScroll.Target = Mathf.Clamp(trackScroll.Target, 0, maxScroll);
             for (var i = 0; i < pass.levels.Count; i++)
             {
-                DrawNativeCard(pass.levels[i], false, i * 232, 0, xp, claims);
-                DrawNativeCard(pass.levels[i], true, i * 232, 224, xp, claims);
+                DrawNativeCard(pass.levels[i], false, i * CarouselScroll.CardStep, 0, xp, claims);
+                DrawNativeCard(pass.levels[i], true, i * CarouselScroll.CardStep, 237, xp, claims);
             }
         }
 
         private void DrawNativeCard(Level level, bool vip, float x, float y, long xp, HashSet<string> claims)
         {
             var card = UiRect("Level" + level.level + (vip ? "VIP" : "Free"), trackContent, x, y, 218, 210);
-            UiImage(card, null, vip ? new Color(0.15f, 0.10f, 0.045f, 0.82f) : new Color(0.10f, 0.075f, 0.045f, 0.80f));
+            var frame = CardSprite();
+            UiImage(card, frame, vip ? new Color(0.53f, 0.34f, 0.12f, 0.9f) : new Color(0.38f, 0.31f, 0.23f, 0.85f));
+            UiImage(UiRect("CardInset", card, 2, 2, 214, 206), frame, vip ? new Color(0.12f, 0.075f, 0.035f, 0.96f) : new Color(0.09f, 0.075f, 0.065f, 0.96f));
+            UiImage(UiRect("HeaderAccent", card, 27, 58, 164, 2), null, vip ? new Color(0.75f, 0.52f, 0.20f, 0.7f) : new Color(0.62f, 0.52f, 0.38f, 0.5f));
             var rewards = vip ? level.vip : level.free;
             var complete = rewards != null && rewards.Count > 0;
             if (complete) for (var i = 0; i < rewards.Count; i++)
                 if (!claims.Contains(ClientClaimKey(vip, level.level, i))) complete = false;
             var available = mailStateReady && (!vip || (vipStatusKnown && vipAuthorized)) && !complete && xp >= level.requiredXp && rewards != null && rewards.Count > 0;
-            if (available) availableGlows.Add(UiImage(UiRect("RuneGlow", card, 2, 2, 214, 206), null, new Color(1, 0.7f, 0.2f, 0.15f)));
+            if (available) availableGlows.Add(UiImage(UiRect("RuneGlow", card, 2, 2, 214, 206), frame, new Color(1, 0.7f, 0.2f, 0.15f)));
             UiText(Tr("LEVEL ", "N\u00cdVEL ") + level.level, card, 12, 8, 194, 28, 19, Gold);
             UiText(level.requiredXp.ToString("N0") + " XP", card, 12, 35, 194, 22, 14, Parchment);
             // Each card has its own vertical reward viewport, so long lists remain reachable.
@@ -663,6 +754,8 @@ namespace DornBattlePass
             if (badgeTexture != null) Destroy(badgeTexture);
             if (shortcutSprite != null) Destroy(shortcutSprite);
             if (shortcutTexture != null) Destroy(shortcutTexture);
+            if (cardSprite != null) Destroy(cardSprite);
+            if (cardTexture != null) Destroy(cardTexture);
             availableGlows.Clear();
         }
     }
