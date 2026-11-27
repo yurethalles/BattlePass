@@ -2,25 +2,39 @@
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
     <OutputType>Library</OutputType>
-    <AssemblyName>GlitnirBattlePass</AssemblyName>
-    <RootNamespace>GlitnirBattlePass</RootNamespace>
+    <AssemblyName>DornBattlePass</AssemblyName>
+    <RootNamespace>DornBattlePass</RootNamespace>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <LangVersion>latest</LangVersion>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <ValheimManaged Condition="'$(ValheimManaged)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Valheim\valheim_Data\Managed</ValheimManaged>
     <BepInExCore Condition="'$(BepInExCore)' == ''">C:\Users\Usuario\AppData\Roaming\com.kesomannen.gale\valheim\profiles\Glitnir Northbound - Teste\BepInEx\core</BepInExCore>
     <ServerSyncDll Condition="'$(ServerSyncDll)' == ''">$(MSBuildThisFileDirectory)lib\ServerSync.dll</ServerSyncDll>
+    <ILRepackTool Condition="'$(ILRepackTool)' == ''">$(UserProfile)\.nuget\packages\ilrepack\2.0.48\tools\ILRepack.exe</ILRepackTool>
     <MarketplaceDll Condition="'$(MarketplaceDll)' == ''">$(MSBuildThisFileDirectory)..\..\Mods bases\KG-Marketplace_And_Server_NPCs_Revamped\kg.Marketplace.dll</MarketplaceDll>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="assets\battlepass-icon.png"><LogicalName>BattlePass.Icon.png</LogicalName></EmbeddedResource>
     <Compile Include="Plugin.cs" />
-    <EmbeddedResource Include="..\..\config\passe.exemplo.json"><LogicalName>GlitnirBattlePass.DefaultPass.json</LogicalName></EmbeddedResource>
+    <Compile Include="MailClaimJournal.cs" />
+    <Compile Include="MailClaims.cs" />
+    <Compile Include="AdminCommands.cs" />
+    <Compile Include="VipClaims.cs" />
+    <Compile Include="ClaimAudit.cs" />
+    <Compile Include="PassInterface.cs" />
+    <EmbeddedResource Include="..\..\config\passe.exemplo.json"><LogicalName>DornBattlePass.DefaultPass.json</LogicalName></EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="0Harmony"><HintPath>$(BepInExCore)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(ValheimManaged)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(ValheimManaged)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(ValheimManaged)\Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="System" /><Reference Include="System.Core" />
     <Reference Include="BepInEx"><HintPath>$(BepInExCore)\BepInEx.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="assembly_valheim"><HintPath>$(ValheimManaged)\assembly_valheim.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="assembly_utils"><HintPath>$(ValheimManaged)\assembly_utils.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="assembly_guiutils"><HintPath>$(ValheimManaged)\assembly_guiutils.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ValheimManaged)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine"><HintPath>$(ValheimManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ValheimManaged)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ValheimManaged)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
@@ -29,8 +43,13 @@
     <Reference Include="ServerSync"><HintPath>$(ServerSyncDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <Target Name="CopyTestPlugin" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
-    <MakeDir Directories="$(MSBuildThisFileDirectory)..\..\Para testar" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildThisFileDirectory)..\..\Para testar" />
+  <!-- Keep the compiler output unmerged; package only our assembly and ServerSync. -->
+  <Target Name="PackageTestPlugin" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <TestPluginDirectory>$(MSBuildThisFileDirectory)..\..\Para testar</TestPluginDirectory>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(ILRepackTool)')" Text="ILRepack 2.0.48 n?o encontrado. Instale o pacote ou informe /p:ILRepackTool=caminho para ILRepack.exe." />
+    <MakeDir Directories="$(TestPluginDirectory)" />
+    <Exec Command="&quot;$(ILRepackTool)&quot; /internalize /lib:&quot;$(BepInExCore)&quot; /lib:&quot;$(ValheimManaged)&quot; /out:&quot;$(TestPluginDirectory)\$(AssemblyName).dll&quot; &quot;$(TargetPath)&quot; &quot;$(ServerSyncDll)&quot;" />
   </Target>
 </Project>

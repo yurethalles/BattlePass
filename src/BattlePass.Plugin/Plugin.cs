@@ -7,31 +7,33 @@ using Newtonsoft.Json;
 using ServerSync;
 using UnityEngine;
 
-namespace GlitnirBattlePass
+namespace DornBattlePass
 {
-    [BepInPlugin("dorn.glitnir.battlepass", "Glitnir Battle Pass", "0.0.1")]
+    [BepInPlugin("Dorn.battlepass", "Dorn Battle Pass", "0.3.1")]
     [BepInDependency("MarketplaceAndServerNPCs", BepInDependency.DependencyFlags.HardDependency)]
-    public sealed class Plugin : BaseUnityPlugin
+    public sealed partial class Plugin : BaseUnityPlugin
     {
-        private const string DataKey = "dorn.glitnir.battlepass.progress.v1";
-        private const string ClaimsKey = "dorn.glitnir.battlepass.claims.v1";
-        private const string ResetRequestRpc = "GlitnirPass_ResetRequest";
-        private const string ResetApplyRpc = "GlitnirPass_ResetApply";
-        private const string ResetStatusRpc = "GlitnirPass_ResetStatus";
-        private static readonly ConfigSync Sync = new ConfigSync("dorn.glitnir.battlepass")
-        { DisplayName = "Glitnir Battle Pass", CurrentVersion = "0.0.1", MinimumRequiredVersion = "0.0.1", ModRequired = true };
+        private const string DataKey = "dorn.battlepass.xp.v2";
+        private const string ResetRequestRpc = "DornBattlePass_ResetRequest";
+        private const string ResetApplyRpc = "DornBattlePass_ResetApply";
+        private const string ResetStatusRpc = "DornBattlePass_ResetStatus";
+        private static readonly ConfigSync Sync = new ConfigSync("Dorn.battlepass")
+        { DisplayName = "Dorn Battle Pass", CurrentVersion = "0.3.1", MinimumRequiredVersion = "0.3.1", ModRequired = true };
         private static readonly CustomSyncedValue<string> ConfigData = new CustomSyncedValue<string>(Sync, "pass-config");
+        private ConfigEntry<string> mailSender;
+        private ConfigEntry<string> mailSubject;
+        private ConfigEntry<int> mailExpiryMinutes;
         private PassConfig pass;
         private string configPath;
         private float nextReload;
         private string lastConfig;
         private bool showWindow;
-        private Vector2 scroll;
         private ZRoutedRpc registeredRpc;
 
         private sealed class PassConfig
         {
             public string name { get; set; }
+            public string subtitle { get; set; }
             public List<Level> levels { get; set; }
         }
         private sealed class Level
@@ -45,7 +47,12 @@ namespace GlitnirBattlePass
 
         private void Awake()
         {
-            configPath = Path.Combine(Paths.ConfigPath, "GlitnirBattlePass", "passe.json");
+            new HarmonyLib.Harmony("dorn.battlepass.ui").PatchAll(typeof(Plugin).Assembly);
+            configPath = Path.Combine(Paths.ConfigPath, "DornBattlePass", "passe.json");
+            mailSender = Config.Bind("Correio", "Remetente", "Battle Pass", "Nome do remetente das recompensas.");
+            mailSubject = Config.Bind("Correio", "Assunto", "Recompensa do passe", "Assunto do correio das recompensas.");
+            mailExpiryMinutes = Config.Bind("Correio", "ExpiracaoMinutos", 43200, new ConfigDescription("Prazo de expiracao em minutos. Padrao: 43200 (30 dias).", new AcceptableValueRange<int>(1, 5256000)));
+            auditWebhook = Config.Bind("Auditoria", "DiscordWebhook", "", "Webhook privado do Discord para auditoria; configuracao local do servidor.");
             var locked = Config.Bind("General", "Force server config", true,
                 "Impede clientes de alterar as configura??es do servidor.");
             Sync.AddLockingConfigEntry(locked);
@@ -54,12 +61,17 @@ namespace GlitnirBattlePass
             LoadServerConfig();
             new Terminal.ConsoleCommand("bpreset", "bpreset <nome do personagem> — redefine o passe de jogador conectado",
                 (Terminal.ConsoleEvent)ResetCommand, false, false, false, false, false, false, null, false, false, true);
+            new Terminal.ConsoleCommand("bpunlock", "bpunlock <nome ou SteamID64> <nivel> <free|vip> <numero do item>", (Terminal.ConsoleEvent)UnlockMailCommand, false, false, false, false, false, false, null, false, false, true);
+            new Terminal.ConsoleCommand("bpaddxp", "bpaddxp <quantidade> <nome do personagem conectado>",
+                (Terminal.ConsoleEvent)AddXpCommand, false, false, false, false, false, false, null, false, false, true);
             var marketplace = Type.GetType("Marketplace.OtherModsAPIs.ModAPI, kg.Marketplace");
             var register = marketplace == null ? null : marketplace.GetMethod("RegisterQuestReward");
             if (register == null) { Logger.LogError("API de recompensas do Marketplace não encontrada."); return; }
             register.Invoke(null, new object[] { "BattlePass_XP", "XP do passe", (Action<string[]>)AddMarketplaceXp, null,
                 (Func<string[], string>)(args => args.Length > 0 ? "+" + args[0] + " XP do passe" : "XP do passe") });
-            Logger.LogWarning("Battle Pass experimental: resgate e VIP ainda não estão implementados.");
+            var registerDialogue = marketplace.GetMethod("RegisterDialogueCommand", new[] { typeof(string), typeof(Action<string[]>) });
+            if (registerDialogue == null) Logger.LogWarning("API de comandos de dialogo do Marketplace nao encontrada.");
+            else { registerDialogue.Invoke(null, new object[] { "BattlePass_XP", (Action<string[]>)AddMarketplaceXp }); Logger.LogInfo("Comando de dialogo BattlePass_XP registrado."); }
         }
 
         private void OnSourceOfTruthChanged(bool isSourceOfTruth)
@@ -72,6 +84,8 @@ namespace GlitnirBattlePass
 
         private void OnDestroy()
         {
+            DestroyPassUi();
+            new HarmonyLib.Harmony("dorn.battlepass.ui").UnpatchSelf();
             ConfigData.ValueChanged -= ApplyConfig;
             Sync.SourceOfTruthChanged -= OnSourceOfTruthChanged;
         }
@@ -86,7 +100,7 @@ namespace GlitnirBattlePass
                 if (!File.Exists(configPath))
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(configPath));
-                    using (var resource = typeof(Plugin).Assembly.GetManifestResourceStream("GlitnirBattlePass.DefaultPass.json"))
+                    using (var resource = typeof(Plugin).Assembly.GetManifestResourceStream("DornBattlePass.DefaultPass.json"))
                     {
                         if (resource == null) throw new InvalidOperationException("Configura??o padr?o n?o encontrada.");
                         using (var output = File.Create(configPath)) resource.CopyTo(output);
@@ -132,14 +146,29 @@ namespace GlitnirBattlePass
         private void Update()
         {
             RegisterRpcs();
+            EnsureServerVipFile();
+            UpdateVipStatus();
+            UpdateMailState();
             if (Time.unscaledTime >= nextReload) { nextReload = Time.unscaledTime + 5f; LoadServerConfig(); }
-            if (Input.GetKeyDown(KeyCode.F7) && Player.m_localPlayer != null) showWindow = !showWindow;
+            if (showWindow && Input.GetKeyDown(KeyCode.Escape)) SetPassVisible(false);
+            UpdateFloatingButton();
+            UpdatePassUi();
         }
 
         private void RegisterRpcs()
         {
             var rpc = ZRoutedRpc.instance;
             if (rpc == null || rpc == registeredRpc) return;
+            rpc.Register<int, bool, long>("DornBP_MailClaim", OnMailClaim);
+            rpc.Register<long>("DornBP_MailClaimAll", OnMailClaimAll);
+            rpc.Register("DornBP_MailStateRequest", OnMailStateRequest);
+            rpc.Register<string>("DornBP_MailState", OnMailState);
+            rpc.Register<string>("DornBP_MailResult", OnMailResult);
+            rpc.Register<string>("DornBP_Unlock", OnUnlockRequest);
+            rpc.Register("DornBP_VipStatusRequest", OnVipStatusRequest);
+            rpc.Register<bool>("DornBP_VipStatusResult", OnVipStatusResult);
+            rpc.Register<string, int>(AddXpRequestRpc, OnAddXpRequest);
+            rpc.Register<int>(AddXpApplyRpc, OnAddXpApply);
             rpc.Register<string>(ResetRequestRpc, OnResetRequest);
             rpc.Register(ResetApplyRpc, OnResetApply);
             rpc.Register<string>(ResetStatusRpc, OnResetStatus);
@@ -155,6 +184,7 @@ namespace GlitnirBattlePass
             { args.Context.AddString("Passe: nome de personagem inválido."); return; }
             if (ZNet.instance == null || ZRoutedRpc.instance == null)
             { args.Context.AddString("Passe: conecte-se ao servidor antes de usar o comando."); return; }
+            RegisterRpcs();
             if (ZNet.instance.IsServer()) { args.Context.AddString(ResetOnServer(name)); return; }
             if (!Sync.InitialSyncDone || Sync.IsSourceOfTruth || !Sync.IsAdmin)
             { args.Context.AddString("Passe: comando restrito a administradores validados pelo servidor."); return; }
@@ -179,16 +209,39 @@ namespace GlitnirBattlePass
             if (ZNet.instance == null || !ZNet.instance.IsServer() || ZRoutedRpc.instance == null ||
                 string.IsNullOrWhiteSpace(name) || name.Length > 128) return "Passe: nome de personagem inválido.";
             ZNetPeer match = null;
+            var local = Player.m_localPlayer;
+            var matchesLocal = local != null && string.Equals(local.GetPlayerName(), name, StringComparison.OrdinalIgnoreCase);
             foreach (var peer in ZNet.instance.GetPeers())
             {
                 if (peer == null || !string.Equals(peer.m_playerName, name, StringComparison.OrdinalIgnoreCase)) continue;
-                if (match != null) return "Passe: há mais de um personagem conectado com esse nome; reset cancelado.";
+                if (match != null || matchesLocal) return "Passe: há mais de um personagem conectado com esse nome; reset cancelado.";
                 match = peer;
             }
-            if (match == null) return "Passe: personagem não encontrado entre os jogadores conectados.";
-            ZRoutedRpc.instance.InvokeRoutedRPC(match.m_uid, ResetApplyRpc);
-            Logger.LogInfo("Reset do passe solicitado para o personagem " + name);
-            return "Passe: solicitação enviada a " + name + ". A aplicação no personagem ainda não foi confirmada.";
+            if (matchesLocal)
+            {
+                try { ResetLocalProgress(); return "Passe: progresso de " + name + " redefinido neste mundo."; }
+                catch (Exception e) { Logger.LogError("Falha ao redefinir passe: " + e); return "Passe: não foi possível redefinir o progresso: " + e.Message; }
+            }
+            if (match == null) return "Passe: personagem nao encontrado entre os jogadores conectados.";
+            if (pass == null) return "Passe: configuracao indisponivel; reset cancelado.";
+            string steamId;
+            if (!SteamIdFor(match, out steamId)) return "Passe: SteamID indisponivel; reset cancelado.";
+            try
+            {
+                var journal = MailJournal;
+                foreach (var level in pass.levels)
+                    foreach (var vip in new[] { false, true })
+                    {
+                        var rewards = vip ? level.vip : level.free;
+                        if (rewards == null) continue;
+                        for (var i = 0; i < rewards.Count; i++) journal.ArchiveForReset(steamId, MailIdentity(vip, level.level, i));
+                    }
+                ZRoutedRpc.instance.InvokeRoutedRPC(match.m_uid, ResetApplyRpc);
+                OnMailStateRequest(match.m_uid);
+                Logger.LogInfo("Reset do passe solicitado para " + name);
+                return "Passe: registros redefinidos; reset de XP enviado a " + name + ". Aplicacao no personagem ainda nao confirmada.";
+            }
+            catch (Exception e) { Logger.LogError("Falha ao redefinir registros: " + e); return "Passe: falha no reset; alguns registros podem ter sido alterados. Confira o log do servidor."; }
         }
 
         private void OnResetStatus(long sender, string message)
@@ -205,92 +258,20 @@ namespace GlitnirBattlePass
                 sender != ZNet.instance.GetServerPeer().m_uid || Player.m_localPlayer == null) return;
             try
             {
-                var player = Player.m_localPlayer;
-                var world = ZNet.instance.GetWorldUID().ToString();
-                string raw;
-                if (player.m_customData.TryGetValue(DataKey, out raw))
-                {
-                    var progress = JsonConvert.DeserializeObject<Dictionary<string, long>>(raw);
-                    if (progress == null) throw new InvalidDataException("Progresso inválido.");
-                    progress.Remove(world);
-                    player.m_customData[DataKey] = JsonConvert.SerializeObject(progress);
-                }
-                if (player.m_customData.TryGetValue(ClaimsKey, out raw))
-                {
-                    var claims = JsonConvert.DeserializeObject<HashSet<string>>(raw);
-                    if (claims == null) throw new InvalidDataException("Resgates inválidos.");
-                    claims.RemoveWhere(key => key.StartsWith(world + ":", StringComparison.Ordinal));
-                    player.m_customData[ClaimsKey] = JsonConvert.SerializeObject(claims);
-                }
+                ResetLocalProgress();
                 Logger.LogInfo("O servidor redefiniu o progresso do passe neste mundo.");
+                Player.m_localPlayer.Message(MessageHud.MessageType.Center, "Progresso do passe redefinido.");
             }
             catch (Exception e) { Logger.LogError("Não foi possível redefinir o passe: " + e); }
         }
 
-        private void OnGUI()
-        {
-            if (!showWindow || Player.m_localPlayer == null) return;
-            GUILayout.BeginArea(new Rect(30, 30, 600, Mathf.Min(Screen.height - 60, 700)), GUI.skin.box);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(pass == null ? "Passe indisponível" : pass.name);
-            if (GUILayout.Button("Fechar", GUILayout.Width(80))) showWindow = false;
-            GUILayout.EndHorizontal();
-            if (pass != null)
-            {
-                long xp;
-                try { xp = CurrentXp(Player.m_localPlayer); }
-                catch (Exception e) { GUILayout.Label("Erro no progresso: " + e.Message); GUILayout.EndArea(); return; }
-                GUILayout.Label("XP: " + xp);
-                scroll = GUILayout.BeginScrollView(scroll);
-                foreach (var level in pass.levels)
-                {
-                    GUILayout.Label("Nível " + level.level + " | " + level.requiredXp + " XP " + (xp >= level.requiredXp ? "(desbloqueado)" : "(bloqueado)"));
-                    GUILayout.Label("Grátis: " + FormatRewards(level.free));
-                    if (xp >= level.requiredXp && level.free != null && level.free.Count > 0 && GUILayout.Button("Resgatar grátis — nível " + level.level))
-                        ClaimFree(level);
-                    GUILayout.Label("VIP: " + FormatRewards(level.vip));
-                }
-                GUILayout.EndScrollView();
-                GUILayout.Label("Resgate VIP em desenvolvimento.");
-            }
-            GUILayout.EndArea();
-        }
-
-        private static string FormatRewards(List<Reward> rewards)
-        {
-            if (rewards == null || rewards.Count == 0) return "—";
-            return string.Join(", ", rewards.ConvertAll(r => r.amount + "x " + r.prefab).ToArray());
-        }
-
-        private void ClaimFree(Level level)
+        private void ResetLocalProgress()
         {
             var player = Player.m_localPlayer;
-            if (player == null || ZNet.instance == null || ZNetScene.instance == null || pass == null || CurrentXp(player) < level.requiredXp) return;
-            try
-            {
-                string raw;
-                var claims = player.m_customData.TryGetValue(ClaimsKey, out raw)
-                    ? JsonConvert.DeserializeObject<HashSet<string>>(raw) : new HashSet<string>();
-                if (claims == null) throw new InvalidDataException("Registro de resgates inválido.");
-                var inventory = player.GetInventory();
-                for (var i = 0; i < level.free.Count; i++)
-                {
-                    var reward = level.free[i];
-                    var key = ZNet.instance.GetWorldUID() + ":free:" + level.level + ":" + i;
-                    if (claims.Contains(key)) continue;
-                    var prefab = ZNetScene.instance.GetPrefab(reward.prefab);
-                    if (prefab == null || !inventory.CanAddItem(prefab, reward.amount))
-                    {
-                        Logger.LogWarning("Resgate interrompido: item inexistente ou inventário sem espaço: " + reward.prefab);
-                        return;
-                    }
-                    var item = inventory.AddItem(reward.prefab, reward.amount, reward.quality, 0, 0L, "", true, true);
-                    if (item == null) { Logger.LogWarning("Não foi possível entregar " + reward.prefab); return; }
-                    claims.Add(key);
-                    player.m_customData[ClaimsKey] = JsonConvert.SerializeObject(claims);
-                }
-            }
-            catch (Exception e) { Logger.LogError("Falha ao resgatar recompensas: " + e); }
+            if (player == null || ZNet.instance == null) throw new InvalidOperationException("Jogador ou mundo indisponível.");
+            player.m_customData.Remove(DataKey);
+            renderedState = null;
+            nextBadgeUpdate = 0;
         }
 
         private long CurrentXp(Player player)
@@ -298,10 +279,10 @@ namespace GlitnirBattlePass
             if (ZNet.instance == null || pass == null) return 0;
             string raw;
             if (!player.m_customData.TryGetValue(DataKey, out raw)) return 0;
-            var data = JsonConvert.DeserializeObject<Dictionary<string, long>>(raw);
-            if (data == null) throw new InvalidDataException("Dados de progresso vazios.");
             long xp;
-            return data.TryGetValue(ZNet.instance.GetWorldUID().ToString(), out xp) ? xp : 0;
+            if (!long.TryParse(raw, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out xp) || xp < 0)
+                throw new InvalidDataException("XP do passe inválido.");
+            return xp;
         }
 
         private void AddMarketplaceXp(string[] args)
@@ -316,17 +297,8 @@ namespace GlitnirBattlePass
             }
             try
             {
-                string raw;
-                Dictionary<string, long> progress;
-                if (!player.m_customData.TryGetValue(DataKey, out raw)) progress = new Dictionary<string, long>();
-                else progress = JsonConvert.DeserializeObject<Dictionary<string, long>>(raw)
-                    ?? throw new InvalidOperationException("Dados de progresso vazios.");
-                var key = ZNet.instance.GetWorldUID().ToString();
-                long current;
-                progress.TryGetValue(key, out current);
-                progress[key] = checked(current + amount);
-                player.m_customData[DataKey] = JsonConvert.SerializeObject(progress);
-                Logger.LogInfo("XP do passe atualizado: " + progress[key]);
+                var total = AddCharacterXp(amount);
+                Logger.LogInfo("XP do passe atualizado: " + total);
             }
             catch (Exception e) { Logger.LogError("Falha ao registrar XP do passe: " + e); }
         }

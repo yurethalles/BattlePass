@@ -5,7 +5,6 @@ namespace BattlePass.Core;
 /// <summary>Progresso local de um servidor. A identidade deve vir da conexão autenticada.</summary>
 public sealed class PlayerProgress
 {
-    public string SeasonId { get; set; } = "";
     public string SteamId { get; set; } = "";
     public long Xp { get; set; }
     public HashSet<string> Claims { get; set; } = new();
@@ -30,40 +29,36 @@ public sealed class ProgressStore
         return Path.Combine(directory, steamId + ".json");
     }
 
-    public PlayerProgress Read(string steamId, string seasonId)
+    public PlayerProgress Read(string steamId)
     {
-        lock (gate) return ReadUnlocked(steamId, seasonId);
+        lock (gate) return ReadUnlocked(steamId);
     }
 
-    public PlayerProgress AddXp(string steamId, string seasonId, int amount)
+    public PlayerProgress AddXp(string steamId, int amount)
     {
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
         lock (gate)
         {
-            var progress = ReadUnlocked(steamId, seasonId);
+            var progress = ReadUnlocked(steamId);
             progress.Xp = checked(progress.Xp + amount);
             SaveUnlocked(progress);
             return progress;
         }
     }
 
-    private PlayerProgress ReadUnlocked(string steamId, string seasonId)
+    private PlayerProgress ReadUnlocked(string steamId)
     {
-        if (string.IsNullOrWhiteSpace(seasonId)) throw new ArgumentException("Temporada inválida.");
         var path = PlayerPath(steamId);
-        if (!File.Exists(path)) return NewProgress(steamId, seasonId);
+        if (!File.Exists(path)) return NewProgress(steamId);
         var progress = JsonSerializer.Deserialize<PlayerProgress>(File.ReadAllText(path))
             ?? throw new InvalidDataException("Progresso vazio.");
         if (progress.SteamId != steamId || progress.Xp < 0 || progress.Claims == null)
             throw new InvalidDataException("Progresso inválido.");
-        // Temporadas são isoladas: não se apaga a temporada anterior ao iniciar outra.
-        if (progress.SeasonId != seasonId)
-            throw new InvalidOperationException("A pasta de progresso deve ser específica para cada temporada.");
         return progress;
     }
 
-    private static PlayerProgress NewProgress(string steamId, string seasonId) =>
-        new() { SteamId = steamId, SeasonId = seasonId };
+    private static PlayerProgress NewProgress(string steamId) =>
+        new() { SteamId = steamId };
 
     private void SaveUnlocked(PlayerProgress progress)
     {

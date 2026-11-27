@@ -4,7 +4,6 @@ namespace BattlePass.Core;
 
 public sealed class PassConfiguration
 {
-    public string SeasonId { get; set; } = "";
     public string Name { get; set; } = "";
     public List<PassLevel> Levels { get; set; } = new();
 
@@ -19,8 +18,8 @@ public sealed class PassConfiguration
 
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(SeasonId) || Levels.Count == 0)
-            throw new InvalidDataException("Informe a temporada e ao menos um nível.");
+        if (Levels.Count == 0)
+            throw new InvalidDataException("Informe ao menos um nível.");
         var previous = -1;
         for (var i = 0; i < Levels.Count; i++)
         {
@@ -60,9 +59,9 @@ public static class PassRules
         var entry = pass.Levels.SingleOrDefault(item => item.Level == level);
         if (entry is null || xp < entry.RequiredXp || (vipTrack && !hasVip)) return false;
         if ((vipTrack ? entry.Vip : entry.Free).Count == 0) return false;
-        return !claimed.Contains(ClaimKey(pass.SeasonId, level, vipTrack));
+        return !claimed.Contains(ClaimKey(level, vipTrack));
     }
 
-    public static string ClaimKey(string seasonId, int level, bool vipTrack) =>
-        $"{seasonId}:{level}:{(vipTrack ? "vip" : "free")}";
+    public static string ClaimKey(int level, bool vipTrack) =>
+        $"{level}:{(vipTrack ? "vip" : "free")}";
 }
