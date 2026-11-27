@@ -1,0 +1,2 @@
+# Um SteamID64 por linha. Exemplo fictício; substitua pelos IDs reais.
+76561198000000000

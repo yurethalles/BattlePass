@@ -1,0 +1,18 @@
+{
+  "seasonId": "glitnir-temporada-1",
+  "name": "Passe Glitnir - Temporada 1",
+  "levels": [
+    {
+      "level": 1,
+      "requiredXp": 100,
+      "free": [{ "prefab": "Coins", "amount": 50, "quality": 1 }],
+      "vip": [{ "prefab": "Ruby", "amount": 2, "quality": 1 }]
+    },
+    {
+      "level": 2,
+      "requiredXp": 250,
+      "free": [{ "prefab": "Coins", "amount": 100, "quality": 1 }],
+      "vip": [{ "prefab": "Amber", "amount": 5, "quality": 1 }]
+    }
+  ]
+}
